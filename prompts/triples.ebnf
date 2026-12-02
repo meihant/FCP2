@@ -1,3 +1,0 @@
-root ::= (triple ("\n" triple)* "\n"?)?
-triple ::= "[Start]" field "[Mid-SR]" field "[Mid-RO]" field "[End]"
-field ::= [^ \t\r\n\[\]] [^\r\n\[\]]*
