@@ -1,0 +1,25 @@
+{
+  "prompt_version": "historical_4b_r1_plus_9b_20261127",
+  "models": {
+    "qwen4b": {
+      "repository": "Qwen/Qwen3.5-4B",
+      "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"
+    },
+    "qwen9b": {
+      "repository": "Qwen/Qwen3.5-9B",
+      "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+    },
+    "judge": {
+      "repository": "deepseek-ai/DeepSeek-V4-Pro",
+      "revision": "b5968e9190ef611bbf34a7229255be88a0e937c1",
+      "served_alias": "deepseek_v4_pro"
+    }
+  },
+  "prompts": {
+    "prompts/entities_r1.txt": "e32f71bb7aefc86b03134b7b3658049188773623f006a1a938dbd716b6d782c9",
+    "prompts/triples.ebnf": "768b70ca55be50226917e26e8e1a05567ad8cea12f1a7073b71c1765969fd244",
+    "prompts/triples_9b.txt": "6f2743f712ef5135e6d65d6e93d154197246fe9270b8300680f92b6a395e8f10"
+  },
+  "ragas_version": "0.3.9",
+  "published_outputs": "unexecuted; no model scores bundled"
+}

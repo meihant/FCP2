@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-02",
+  "notebook_schema": "valid nbformat 4.5",
+  "notebook_cells": 18,
+  "tests_passed": 5,
+  "checks": [
+    "Exact historical prompt/grammar hashes",
+    "Entity span, duplicate and truncation diagnostics",
+    "Complete-triple salvage and empty output handling",
+    "All notebook code cells executed against synthetic HTTP fixtures",
+    "Native Ragas faithfulness and factual-correctness recall exercised",
+    "Published notebook has no execution outputs",
+    "No credentials, cluster paths or generated run artifacts included"
+  ],
+  "test_execution": "Mock HTTP transport and inline callback executor. Real metric code runs; production retains the native executor.",
+  "model_inference_validation": "Not performed for this notebook; requires user-configured model services. No model scores are claimed.",
+  "client_versions": {
+    "ragas": "0.3.9",
+    "langchain-openai": "0.3.35",
+    "langchain-core": "0.3.79",
+    "openai": "2.54.0",
+    "httpx": "0.29.0"
+  },
+  "artifact_sha256": {
+    "fcp2_pipeline.py": "3194ca7bb23be2659340b9f914d8ec76bf4292c2d2e9dc0a635e8927dc0bb6fd",
+    "requirements.txt": "c3d111cfd5470b6ff4e08d38dc87850d8696f16103630aa7a9a5e432cfe8ecf7",
+    "provenance.json": "bb8d2d30825f499b10fa520272f9804538f70a00b876df351e58b4ce157aa41b",
+    "README.md": "020619af7648d99dffd7abdc5c212387d408f5179c08c886237834d9c1e1a051",
+    ".env.example": "3634afdcec3256c2c80ebd62d39eed2ac0c4ab6076f926f4d54f26024499ccdf",
+    ".gitignore": "87cf03a5701125f4a5223b53b102be1e0104af85514d00fbebf0f39d9dc07ccb",
+    "prompts/entities_r1.txt": "e32f71bb7aefc86b03134b7b3658049188773623f006a1a938dbd716b6d782c9",
+    "prompts/triples.ebnf": "768b70ca55be50226917e26e8e1a05567ad8cea12f1a7073b71c1765969fd244",
+    "prompts/triples_9b.txt": "6f2743f712ef5135e6d65d6e93d154197246fe9270b8300680f92b6a395e8f10",
+    "notebooks/FCP2_entity_triples_ragas.ipynb": "1001ec6838ccd01c92a574671671695e062096e49e65bcfd9b4031af106fcf05",
+    "tests/test_pipeline.py": "865bc6481c4a57a43468c7d0c7424a7028fa4412942785a3ffd5b1ca5c613513",
+    "examples/nasd.json": "d77ceabe09c60283ede4d30799e2681e770e20140507c2c15cae47fec432584a"
+  }
+}
