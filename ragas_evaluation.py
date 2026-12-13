@@ -3,6 +3,7 @@ import os, json, math
 os.environ["RAGAS_DO_NOT_TRACK"] = "true"
 import importlib.metadata
 from unittest.mock import patch
+from contextlib import nullcontext
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_openai import ChatOpenAI
 from ragas import SingleTurnSample
@@ -41,7 +42,7 @@ class JudgeTrace(BaseCallbackHandler):
         )
 
 
-async def evaluate(config, source, response):
+async def evaluate(config, source, response, *, manage_json_patch=True):
     """Score extracted content against the original source with native FCP2 metrics."""
     trace = JudgeTrace()
     judge = ChatOpenAI(
@@ -66,7 +67,7 @@ async def evaluate(config, source, response):
         for name, metric in metrics.items():
             before = set(trace.calls)
             try:
-                with patch("ragas.prompt.pydantic_prompt.extract_json", extract_json):
+                with (patch("ragas.prompt.pydantic_prompt.extract_json", extract_json) if manage_json_patch else nullcontext()):
                     score = float(await metric.single_turn_ascore(sample, callbacks=[trace], timeout=7200))
                 if not math.isfinite(score) or not 0 <= score <= 1:
                     raise ValueError("Undefined score")

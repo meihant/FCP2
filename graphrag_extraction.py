@@ -16,7 +16,7 @@ UPSTREAM_COMMIT = "fdb7e3835badc483f50605db476d8636aeea7156"
 class OpenAIChatAdapter:
     """Implement the achat transport consumed by the official extraction loop."""
 
-    def __init__(self, client, model, max_tokens=4096):
+    def __init__(self, client, model, max_tokens=None):
         self.client = client
         self.model = model
         self.max_tokens = max_tokens
@@ -78,7 +78,7 @@ def export_graph(graph):
             "graph_response": "\n".join(dict.fromkeys(edge_claims + node_claims))}
 
 
-async def extract_graph(config, source, entity_types, max_gleanings=1, max_tokens=4096):
+async def extract_graph(config, source, entity_types, max_gleanings=1, max_tokens=None, chunks=None):
     """Run the official prompt, gleaning loop, parser and graph builder on one passage."""
     if importlib.metadata.version("graphrag") != GRAPHRAG_VERSION:
         raise RuntimeError("This adapter requires graphrag==2.7.0")
@@ -87,11 +87,15 @@ async def extract_graph(config, source, entity_types, max_gleanings=1, max_token
     if not isinstance(max_gleanings, int) or not 0 <= max_gleanings <= 2:
         raise ValueError("Use max_gleanings between 0 and 2")
     async with AsyncOpenAI(base_url=config["base_url"], api_key=config["api_key"],
-                           timeout=600, max_retries=0) as client:
+                           timeout=3600, max_retries=0) as client:
         adapter = OpenAIChatAdapter(client, config["model"], max_tokens)
         extractor = GraphExtractor(model_invoker=adapter, max_gleanings=max_gleanings,
                                    on_error=raise_extraction_error)
-        result = await extractor([source], {"entity_types": entity_types})
+        try:
+            result = await extractor(chunks if chunks is not None else [source], {"entity_types": entity_types})
+        except Exception as error:
+            error.graph_calls = adapter.calls
+            raise
     exported = export_graph(result.output)
     allowed = {name.upper() for name in entity_types}
     exported.update(

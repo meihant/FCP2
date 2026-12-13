@@ -60,3 +60,15 @@ Single-node default: TP8 / PP1. For an existing Slurm allocation of 4 nodes × 4
 Downloads, caches and logs stay under `FCP2_WORK_DIR`. Use local model paths to reuse existing weights. Logs: `logs/fcp2/`; call `stop_models()` if you stop the notebook early.
 
 Evaluation matches the latest 6,000-passage protocol: Ragas 0.3.9 `FactualCorrectness(mode="precision", atomicity="high", coverage="high")` and `LLMContextRecall`. Precision checks extracted claims against the source; recall checks source statements against the extracted triples. Native prompts are retained, with the JSON parsing repair. These are extraction metrics, not QA accuracy.
+
+GraphRAG extraction defaults to `max_tokens=None` for initial and gleaning calls.
+The adapter imposes no numeric output cap; the serving backend defaults and remaining
+context still limit generation. Truncated responses are rejected as before.
+
+The batch entrypoint `inference-graphrag.py STAGE --output-dir DIR` uses frozen
+`sources.json`, `chunks.json`, and their hash manifest. Run stages `entity`,
+`extract`, then `judge` with the respective model endpoint at localhost:18080.
+Both methods merge chunk outputs before scoring full documents. `--smoke` runs
+two documents; `--judge-concurrency` defaults to the tested client ceiling 1024
+(server setting 256 sequences). The batch driver applies the JSON parser repair
+once across concurrent tasks. GraphRAG failures retain raw calls for diagnosis.
