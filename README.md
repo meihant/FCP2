@@ -1,5 +1,25 @@
 # FCP2
 
+[GraphRAG notebook](FCP2_GraphRAG.ipynb): replace the R1+ entity/triple extraction
+stages with Microsoft's official `GraphExtractor`. It exports the undirected graph
+and `(source, relationship description, target)` triples, then evaluates relation-only
+and full-graph recall separately with the same FCP2 RAGAS code.
+
+In the FCP2 Python 3.11 environment, also install `python -m pip install "graphrag==2.7.0"`.
+The notebook uses the existing 9B model directly; the 4B entity stage is skipped.
+Set `MAX_GLEANINGS` to 0–2 and edit `ENTITY_TYPES` and `SOURCE`. Set
+`START_LOCAL_MODELS=False` to use existing services. Optionally load an original
+FCP2 saved result through `BASELINE_RESULT` for a same-source, same-judge comparison.
+Outputs include JSON with raw calls and scores, plus GraphML. A one-passage result
+is a smoke check, not evidence of corpus-level recall improvement.
+
+The integration imports [GraphExtractor 2.7.0](https://github.com/microsoft/graphrag/blob/fdb7e3835badc483f50605db476d8636aeea7156/graphrag/index/operations/extract_graph/graph_extractor.py)
+and its default prompt; it does not reimplement extraction or parsing. The transport
+normalizes completion/record boundaries to avoid losing the first record of a gleaning
+turn in this pinned version. Upstream placeholder nodes and aggregate edge weights
+are retained and audited. Weights are not confidence probabilities. GraphRAG's
+natural-language edge descriptions are not FCP2's directed predicate labels.
+
 **Start models → Entity extraction → Triple extraction → Evaluation**
 
 [Open the notebook](FCP2.ipynb) to extract entities and factual triples from one passage, then evaluate factual precision and context recall with DeepSeek-V4-Pro + Ragas.
