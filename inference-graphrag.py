@@ -22,7 +22,12 @@ def process(args):
     if target.exists():
         previous=json.loads(target.read_text())
         if previous.get('source_sha256')!=row['source_sha256']:raise ValueError('Source changed')
-        if previous.get('complete'):return {'id':row['id'],'stage':stage,'cached':True}
+        if previous.get('complete'):
+            if stage == 'extract':
+                from graphrag_extraction import QWEN_NON_THINKING_DECODE
+                if previous['result']['graph']['provenance'].get('decoding') != QWEN_NON_THINKING_DECODE:
+                    raise ValueError('Cached GraphRAG decoding differs; use a new output directory')
+            return {'id':row['id'],'stage':stage,'cached':True}
     try:
         from openai import OpenAI
         nb=json.loads((REPO/'FCP2.ipynb').read_text())
@@ -85,7 +90,13 @@ def main():
     for row in rows:row['chunks']=chunks[row['id']]
     stage=ARGS.stage
     smoke=ARGS.smoke
-    if smoke:rows=rows[:2]
+    if smoke:
+        selected=manifest.get('extraction_smoke_ids') if stage=='extract' else None
+        if selected:
+            selected=set(selected)
+            if not selected <= {row['id'] for row in rows}:raise ValueError('Unknown smoke document')
+            rows=[row for row in rows if row['id'] in selected]
+        else:rows=rows[:2]
     os.environ['FCP2_EVAL_OUT']=str(OUT)
     if stage=='judge':
         asyncio.run(judge_batch(rows, ARGS.judge_concurrency))

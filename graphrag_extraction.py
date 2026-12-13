@@ -13,6 +13,15 @@ GRAPHRAG_VERSION = "2.7.0"
 UPSTREAM_COMMIT = "fdb7e3835badc483f50605db476d8636aeea7156"
 
 
+# Qwen3.5-9B model card, pinned to the deployed weights revision.
+QWEN_DECODE_SOURCE = "https://huggingface.co/Qwen/Qwen3.5-9B/blob/c202236235762e1c871ad0ccb60c8ee5ba337b9a/README.md"
+QWEN_NON_THINKING_DECODE = {
+    "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5,
+    "top_k": 20, "min_p": 0.0, "repetition_penalty": 1.0,
+    "enable_thinking": False,
+}
+
+
 class OpenAIChatAdapter:
     """Implement the achat transport consumed by the official extraction loop."""
 
@@ -26,15 +35,22 @@ class OpenAIChatAdapter:
         """Forward full conversation history and retain unmodified model responses."""
         messages = copy.deepcopy(history or []) + [{"role": "user", "content": prompt}]
         reply = await self.client.chat.completions.create(
-            model=self.model, messages=messages, temperature=0, seed=42,
+            model=self.model, messages=messages, seed=42,
+            temperature=QWEN_NON_THINKING_DECODE["temperature"],
+            top_p=QWEN_NON_THINKING_DECODE["top_p"],
+            presence_penalty=QWEN_NON_THINKING_DECODE["presence_penalty"],
             max_tokens=self.max_tokens,
-            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+            extra_body={"chat_template_kwargs": {"enable_thinking": False},
+                        "top_k": QWEN_NON_THINKING_DECODE["top_k"],
+                        "min_p": QWEN_NON_THINKING_DECODE["min_p"],
+                        "repetition_penalty": QWEN_NON_THINKING_DECODE["repetition_penalty"]},
         )
         choice = reply.choices[0]
         raw = choice.message.content or ""
         self.calls.append({"name": kwargs.get("name", "initial"), "messages": messages,
                            "raw": raw, "finish_reason": choice.finish_reason,
-                           "model": reply.model,
+                           "model": reply.model, "decoding": dict(QWEN_NON_THINKING_DECODE),
+                           "seed": 42, "max_tokens": self.max_tokens,
                            "usage": reply.usage.model_dump() if reply.usage else None})
         if choice.finish_reason != "stop":
             raise RuntimeError(f"Incomplete GraphRAG response: {choice.finish_reason}")
@@ -106,6 +122,8 @@ async def extract_graph(config, source, entity_types, max_gleanings=1, max_token
                     "prompt_sha256": hashlib.sha256(GRAPH_EXTRACTION_PROMPT.encode()).hexdigest(),
                     "model": config["model"], "entity_types": entity_types,
                     "max_gleanings": max_gleanings, "max_tokens": max_tokens,
+                    "decoding": dict(QWEN_NON_THINKING_DECODE), "seed": 42,
+                    "decoding_source": QWEN_DECODE_SOURCE,
                     "boundary_normalization": "completion markers and response joins only"},
     )
     return exported

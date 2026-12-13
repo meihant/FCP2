@@ -72,3 +72,14 @@ Both methods merge chunk outputs before scoring full documents. `--smoke` runs
 two documents; `--judge-concurrency` defaults to the tested client ceiling 1024
 (server setting 256 sequences). The batch driver applies the JSON parser repair
 once across concurrent tasks. GraphRAG failures retain raw calls for diagnosis.
+
+GraphRAG's Qwen3.5-9B transport uses the model's official **non-thinking, general
+tasks** sampling profile: temperature 0.7, top_p 0.8, top_k 20, min_p 0.0,
+presence_penalty 1.5, repetition_penalty 1.0. Initial and gleaning requests use
+the same profile, recorded in every raw call and graph provenance. This replaces
+the adapter's former hard-coded greedy decoding; it does not change Microsoft's
+GraphExtractor prompts/parser or the baseline notebook and judge settings.
+Source: https://huggingface.co/Qwen/Qwen3.5-9B/blob/c202236235762e1c871ad0ccb60c8ee5ba337b9a/README.md
+`max_tokens=None` remains; the server still bounds total context. Old extraction
+caches without this decode profile are rejected. A run manifest can specify
+`extraction_smoke_ids` to check historical failures before the full batch.

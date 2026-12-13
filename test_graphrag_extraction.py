@@ -14,11 +14,13 @@ class FakeClient:
     def __init__(self, outputs, finish_reason="stop"):
         self.outputs = iter(outputs)
         self.messages = []
+        self.requests = []
         self.finish_reason = finish_reason
         self.chat = SimpleNamespace(completions=self)
 
     async def create(self, **kwargs):
         self.messages.append(kwargs["messages"])
+        self.requests.append(kwargs)
         return SimpleNamespace(choices=[SimpleNamespace(
             message=SimpleNamespace(content=next(self.outputs)),
             finish_reason=self.finish_reason)], model="test", usage=None)
@@ -44,6 +46,18 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(client.messages[1][1]["content"], initial)
         self.assertEqual(len(adapter.calls), 2)
         self.assertEqual(result["edges"][0]["weight"], 8)
+
+    def test_qwen_official_decode_reaches_initial_and_gleaning_requests(self):
+        _, client, adapter = self.run_graph(["<|COMPLETE|>", "<|COMPLETE|>"])
+        for request in client.requests:
+            self.assertEqual(request["temperature"], 0.7)
+            self.assertEqual(request["top_p"], 0.8)
+            self.assertEqual(request["presence_penalty"], 1.5)
+            self.assertIsNone(request["max_tokens"])
+            self.assertEqual(request["extra_body"], {
+                "chat_template_kwargs": {"enable_thinking": False},
+                "top_k": 20, "min_p": 0.0, "repetition_penalty": 1.0})
+        self.assertEqual(adapter.calls[1]["decoding"]["temperature"], 0.7)
 
     def test_upstream_placeholders_are_visible(self):
         result, _, _ = self.run_graph([
