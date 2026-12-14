@@ -90,3 +90,35 @@ selects successful, nonempty extractions and reports precision and recall for
 each baseline/GraphRAG pair on exactly the same documents with both scores valid.
 The report includes excluded IDs/reasons and coverage; these conditional results
 are not estimates over all 200 documents.
+
+## Separate pipeline entrypoints
+
+- `graphrag/inference.py`: source chunks → official GraphExtractor with Qwen3.5-9B → graph/relationship descriptions → native RAGAS.
+- `baseline/inference.py`: source chunks → original notebook 4B entities → original notebook 9B triples → native RAGAS.
+
+Both use `pipeline_inference.py`, reuse existing extraction/evaluation modules,
+and write separate `OUTPUT/graphrag/ID/` and `OUTPUT/baseline/ID/` records.
+These entrypoints call **already running** OpenAI-compatible model services; they
+do not allocate GPUs or start servers. Use `--stage entity`, `--stage extract`,
+and `--stage judge` separately when serving the models one at a time, or `all`
+when all needed endpoints are available. GraphRAG has no entity stage.
+
+```bash
+python graphrag/inference.py --data-dir DATA --output-dir OUTPUT --stage extract
+python baseline/inference.py --data-dir DATA --output-dir OUTPUT --stage entity
+python baseline/inference.py --data-dir DATA --output-dir OUTPUT --stage extract
+python graphrag/inference.py --data-dir DATA --output-dir OUTPUT --stage judge
+python baseline/inference.py --data-dir DATA --output-dir OUTPUT --stage judge
+python compare-pipelines.py --data-dir DATA --output-dir OUTPUT --comparison-dir COMPARISON
+```
+
+`DATA` contains the same prepared `sources.json`, `chunks.json`, and SHA256
+manifest used by the batch comparison; chunking remains 1200 tokens / 100 overlap.
+Set `--entity-url`, `--extract-url`, `--judge-url` and their corresponding
+`--*-model` options to match the services. Defaults are localhost ports
+8001/8002/8003. Set `FCP2_API_KEY` for authenticated services.
+GraphRAG retains official Qwen sampling and its 16,384-token per-call ceiling.
+Use fresh output directories for new extraction runs. Failures retain records;
+`compare-pipelines.py` reuses `paired_evaluation.py` to compare only jointly
+successful documents and report exclusions, paired means and differences.
+The existing `inference-graphrag.py` combined comparison entrypoint remains available.
