@@ -61,9 +61,8 @@ Downloads, caches and logs stay under `FCP2_WORK_DIR`. Use local model paths to 
 
 Evaluation matches the latest 6,000-passage protocol: Ragas 0.3.9 `FactualCorrectness(mode="precision", atomicity="high", coverage="high")` and `LLMContextRecall`. Precision checks extracted claims against the source; recall checks source statements against the extracted triples. Native prompts are retained, with the JSON parsing repair. These are extraction metrics, not QA accuracy.
 
-GraphRAG extraction defaults to `max_tokens=None` for initial and gleaning calls.
-The adapter imposes no numeric output cap; the serving backend defaults and remaining
-context still limit generation. Truncated responses are rejected as before.
+GraphRAG extraction defaults to `max_tokens=16384` for initial and gleaning calls.
+Truncated responses are retained as failures and excluded from paired evaluation.
 
 The batch entrypoint `inference-graphrag.py STAGE --output-dir DIR` uses frozen
 `sources.json`, `chunks.json`, and their hash manifest. Run stages `entity`,
@@ -80,6 +79,14 @@ the same profile, recorded in every raw call and graph provenance. This replaces
 the adapter's former hard-coded greedy decoding; it does not change Microsoft's
 GraphExtractor prompts/parser or the baseline notebook and judge settings.
 Source: https://huggingface.co/Qwen/Qwen3.5-9B/blob/c202236235762e1c871ad0ccb60c8ee5ba337b9a/README.md
-`max_tokens=None` remains; the server still bounds total context. Old extraction
+`max_tokens=16384` caps each response; the server also bounds total context. Old extraction
 caches without this decode profile are rejected. A run manifest can specify
 `extraction_smoke_ids` to check historical failures before the full batch.
+
+Latest batch policy: GraphRAG initial and gleaning outputs are capped at 16,384
+tokens. Length failures are retained and excluded without retry; they do not block
+the remaining documents. Baseline settings remain unchanged. `paired_evaluation.py`
+selects successful, nonempty extractions and reports precision and recall for
+each baseline/GraphRAG pair on exactly the same documents with both scores valid.
+The report includes excluded IDs/reasons and coverage; these conditional results
+are not estimates over all 200 documents.

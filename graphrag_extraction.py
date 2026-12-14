@@ -25,7 +25,7 @@ QWEN_NON_THINKING_DECODE = {
 class OpenAIChatAdapter:
     """Implement the achat transport consumed by the official extraction loop."""
 
-    def __init__(self, client, model, max_tokens=None):
+    def __init__(self, client, model, max_tokens=16384):
         self.client = client
         self.model = model
         self.max_tokens = max_tokens
@@ -94,7 +94,7 @@ def export_graph(graph):
             "graph_response": "\n".join(dict.fromkeys(edge_claims + node_claims))}
 
 
-async def extract_graph(config, source, entity_types, max_gleanings=1, max_tokens=None, chunks=None):
+async def extract_graph(config, source, entity_types, max_gleanings=1, max_tokens=16384, chunks=None):
     """Run the official prompt, gleaning loop, parser and graph builder on one passage."""
     if importlib.metadata.version("graphrag") != GRAPHRAG_VERSION:
         raise RuntimeError("This adapter requires graphrag==2.7.0")

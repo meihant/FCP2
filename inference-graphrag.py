@@ -22,10 +22,12 @@ def process(args):
     if target.exists():
         previous=json.loads(target.read_text())
         if previous.get('source_sha256')!=row['source_sha256']:raise ValueError('Source changed')
+        if stage=='extract' and previous.get('error') == "RuntimeError('Incomplete GraphRAG response: length')":
+            return {'id':row['id'],'stage':stage,'cached':True,'excluded':'length'}
         if previous.get('complete'):
             if stage == 'extract':
                 from graphrag_extraction import QWEN_NON_THINKING_DECODE
-                if previous['result']['graph']['provenance'].get('decoding') != QWEN_NON_THINKING_DECODE:
+                if (previous['result']['graph']['provenance'].get('decoding') != QWEN_NON_THINKING_DECODE or previous['result']['graph']['provenance'].get('max_tokens') != 16384):
                     raise ValueError('Cached GraphRAG decoding differs; use a new output directory')
             return {'id':row['id'],'stage':stage,'cached':True}
     try:
@@ -90,6 +92,11 @@ def main():
     for row in rows:row['chunks']=chunks[row['id']]
     stage=ARGS.stage
     smoke=ARGS.smoke
+    if stage=='judge':
+        from paired_evaluation import select_documents
+        rows, exclusions = select_documents(OUT, rows)
+        save(OUT/'eligible-documents.json', {'ids':[r['id'] for r in rows], 'excluded':exclusions})
+        if not rows:raise RuntimeError('No jointly successful extractions to score')
     if smoke:
         selected=manifest.get('extraction_smoke_ids') if stage=='extract' else None
         if selected:
@@ -109,9 +116,11 @@ def main():
         value=json.loads((OUT/'records'/row['id']/(stage+'.json')).read_text())
         status.append({'id':row['id'],'complete':value['complete'],'error':value.get('error')})
     save(OUT/(stage+('-smoke' if smoke else '')+'-status.json'),status)
-    if stage in {'entity','extract'} and any(not r['complete'] for r in status):
+    if stage=='entity' and any(not r['complete'] for r in status):
         raise RuntimeError('Incomplete extraction; judge dependency must not start')
-    if smoke and any(not r['complete'] for r in status):
+    if stage=='extract' and any(not r['complete'] and r.get('error') != "RuntimeError('Incomplete GraphRAG response: length')" for r in status):
+        raise RuntimeError('Unexpected extraction failure; inspect records')
+    if smoke and stage!='extract' and any(not r['complete'] for r in status):
         raise RuntimeError('Actual-worker smoke failed; full stage was not launched')
     print('STAGE_FINISHED',stage,'complete',sum(r['complete'] for r in status),'total',len(rows),flush=True)
 

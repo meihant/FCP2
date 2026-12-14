@@ -53,7 +53,7 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(request["temperature"], 0.7)
             self.assertEqual(request["top_p"], 0.8)
             self.assertEqual(request["presence_penalty"], 1.5)
-            self.assertIsNone(request["max_tokens"])
+            self.assertEqual(request["max_tokens"], 16384)
             self.assertEqual(request["extra_body"], {
                 "chat_template_kwargs": {"enable_thinking": False},
                 "top_k": 20, "min_p": 0.0, "repetition_penalty": 1.0})
