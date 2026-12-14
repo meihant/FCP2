@@ -3,13 +3,21 @@ import argparse
 import asyncio
 import contextlib
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parent
+
+from functools import lru_cache
+@lru_cache(maxsize=2)
+def backend(method):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('fcp2_'+method, ROOT/method/'inference.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 TYPES = ['organization', 'person', 'geo', 'event', 'product', 'concept', 'date', 'quantity']
 
 
@@ -35,12 +43,7 @@ def load_rows(data):
 
 
 def baseline_stage(stage, row, configs, directory):
-    from openai import OpenAI
-    notebook = json.loads((ROOT/'FCP2.ipynb').read_text())
-    scope = dict(OpenAI=OpenAI, ENTITY=configs['entity'], TRIPLE=configs['extract'],
-                 json=json, re=re, start_model=lambda _: None)
-    def cell(index):
-        exec(compile(''.join(notebook['cells'][index]['source']), f'FCP2.ipynb:{index}', 'exec'), scope)
+    implementation = backend('baseline')
     attempts = []
     if stage == 'extract':
         entities = json.loads((directory/'entity.json').read_text())
@@ -48,17 +51,11 @@ def baseline_stage(stage, row, configs, directory):
             raise ValueError('Entity stage incomplete or source mismatch')
         if len(entities['result']) != len(row['chunks']):
             raise ValueError('Entity chunk count mismatch')
-        exec(''.join(notebook['cells'][6]['source']).split('entity_result = generate(')[0], scope)
     for index, chunk in enumerate(row['chunks']):
-        scope['SOURCE'] = chunk
-        with contextlib.redirect_stdout(io.StringIO()):
-            if stage == 'entity':
-                cell(5); cell(6)
-                attempts.append(scope['entity_result'])
-            else:
-                scope['entities'] = entities['result'][index]['entities']
-                cell(8); cell(9)
-                attempts.append(scope['triple_result'])
+        if stage == 'entity':
+            attempts.append(implementation.extract_entities(configs['entity'], chunk))
+        else:
+            attempts.append(implementation.extract_triples(configs['extract'], chunk, entities['result'][index]['entities']))
     if any(a['finish_reason'] != 'stop' for a in attempts):
         error = RuntimeError('Incomplete baseline response')
         error.attempts = attempts
@@ -94,7 +91,7 @@ async def run(args, method):
                     if method == 'baseline':
                         value = baseline_stage(stage, row, configs, directory)
                     else:
-                        from graphrag_extraction import extract_graph
+                        extract_graph = backend('graphrag').extract_graph
                         value = await extract_graph(configs['extract'], row['text'], TYPES,
                                                     max_tokens=16384, chunks=row['chunks'])
                     record = {'complete': True, 'source_sha256': row['source_sha256'], 'result': value}
@@ -106,7 +103,7 @@ async def run(args, method):
             continue
         import httpx
         from unittest.mock import patch
-        from ragas_evaluation import evaluate, extract_json
+        from evaluation import evaluate, extract_json
         semaphore = asyncio.Semaphore(args.judge_concurrency)
         async with httpx.AsyncClient(limits=httpx.Limits(max_connections=args.judge_concurrency), timeout=1800) as client:
             async def score(row):
@@ -144,3 +141,51 @@ def main(method):
     args = parser.parse_args()
     if args.judge_concurrency < 1: parser.error('Concurrency must be positive')
     asyncio.run(run(args, method))
+
+
+import shutil
+def compare_main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--data-dir', type=Path, required=True)
+    parser.add_argument('--output-dir', type=Path, required=True, help='Parent of baseline/ and graphrag/')
+    parser.add_argument('--comparison-dir', type=Path, required=True)
+    args = parser.parse_args()
+    if args.comparison_dir.exists():
+        raise ValueError('Use a fresh comparison directory')
+    rows = load_rows(args.data_dir)
+    args.comparison_dir.mkdir(parents=True)
+    shutil.copy2(args.data_dir/'sources.json', args.comparison_dir/'sources.json')
+    for row in rows:
+        directory = args.comparison_dir/'records'/row['id']
+        extracted = {}
+        for method in ['baseline', 'graphrag']:
+            path = args.output_dir/method/row['id']/'extract.json'
+            value = json.loads(path.read_text()) if path.exists() else {}
+            if value and value.get('source_sha256') != row['source_sha256']:
+                raise ValueError('Extraction source identity mismatch')
+            extracted[method] = value
+        if not all(v.get('complete') for v in extracted.values()):
+            save(directory/'extract.json', {'complete': False, 'error': {m:v.get('error','missing') for m,v in extracted.items() if not v.get('complete')}})
+            continue
+        save(directory/'extract.json', {'complete': True, 'source_sha256': row['source_sha256'],
+             'result': {'baseline': extracted['baseline']['result'], 'graph': extracted['graphrag']['result']}})
+        for method in ['baseline', 'graphrag']:
+            path = args.output_dir/method/row['id']/'judge.json'
+            if not path.exists(): continue
+            value = json.loads(path.read_text())
+            if value.get('source_sha256') != row['source_sha256']:
+                raise ValueError('Judge source identity mismatch')
+            for name, score in value.get('result', {}).items():
+                save(directory/(('fcp2_original' if name=='baseline' else name)+'.json'), score)
+    summarize(args.comparison_dir)
+    print(args.comparison_dir/'summary.json')
+
+
+
+if __name__ == '__main__':
+    import sys
+    if len(sys.argv) < 2 or sys.argv[1] != 'compare':
+        raise SystemExit('Usage: python pipeline.py compare --data-dir DATA --output-dir OUTPUT --comparison-dir COMPARISON')
+    del sys.argv[1]
+    from evaluation import summarize
+    compare_main()
