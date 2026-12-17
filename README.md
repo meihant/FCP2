@@ -32,11 +32,10 @@ FactTrace lists entities and predicates independently, builds triples, then revi
 
 ## RAGAS validation
 
-DeepSeek-V4-Pro judged extraction on 160 FineWeb documents. Scores are means over the 112 documents with valid results for all four methods. GraphRAG scores come from the original run.
+DeepSeek-V4-Pro scored 112 shared successes from 160 FineWeb documents. GraphRAG uses cached relations and entity descriptions. FactTrace uses the final revised triples.
 
-| Method | Factual Precision ↑ | Context Recall ↑ | Valid / 160 |
-|---|---:|---:|---:|
-| Baseline (4B → 9B) | 92.37% | 64.24% | 148 / 160 |
-| GraphRAG (Relations + Entity Descriptions) | 84.48% | 56.98% | 124 / 160 |
-| FactTrace v1 · Stage 3 (draft) | 95.43% | 67.81% | 144 / 160 |
-| FactTrace v1 · Stage 4 (reflection) | 95.08% | 76.66% | 142 / 160 |
+| Method | Factual Precision ↑ | Context Recall ↑ |
+|---|---:|---:|
+| Baseline | 92.37% | 64.24% |
+| GraphRAG | 84.48% | 56.98% |
+| FactTrace | 95.08% | 76.66% |
