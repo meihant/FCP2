@@ -90,7 +90,7 @@ async def run(args, method):
                 try:
                     if method == 'baseline':
                         value = baseline_stage(stage, row, configs, directory)
-                    elif method == 'fourstage':
+                    elif method == 'facttrace':
                         value = backend(method).extract(configs['extract'], row['chunks'])
                     else:
                         extract_graph = backend('graphrag').extract_graph
@@ -119,7 +119,7 @@ async def run(args, method):
                 if record['source_sha256'] != row['source_sha256']:
                     raise ValueError('Source mismatch')
                 data = record['result']
-                if method == 'fourstage':
+                if method == 'facttrace':
                     variants = {name: data[name].get('response') for name in ('stage3', 'stage4')}
                 elif method == 'baseline':
                     variants = {'baseline': data['response']}
@@ -128,7 +128,7 @@ async def run(args, method):
                                 'graphrag_full_graph': data['graph_response']}
                 results = {}
                 for name, content in variants.items():
-                    if method == 'fourstage' and content is None:
+                    if method == 'facttrace' and content is None:
                         results[name] = {'scores': {}, 'errors': {'extraction': data[name]['error']}}
                         continue
                     async with semaphore:
@@ -180,10 +180,12 @@ def compare_main():
             continue
         save(directory/'extract.json', {'complete': True, 'source_sha256': row['source_sha256'],
              'result': {'baseline': extracted['baseline']['result'], 'graph': extracted['graphrag']['result']}})
-        for method in ['baseline', 'graphrag', 'fourstage']:
+        for method in ['baseline', 'graphrag', 'facttrace']:
             path = args.output_dir/method/row['id']/'judge.json'
+            if method == 'facttrace' and not (args.output_dir / method).exists():
+                path = args.output_dir / 'fourstage' / row['id'] / 'judge.json'
             if not path.exists(): continue
-            if method == 'fourstage':
+            if method == 'facttrace':
                 extraction = path.with_name('extract.json')
                 if not extraction.exists():
                     continue

@@ -123,17 +123,17 @@ class PairedTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'identity'):select_documents(root,rows)
 
 class FourStageTests(unittest.TestCase):
-    def test_failed_fourstage_record_does_not_block_valid_comparators(self):
+    def test_failed_facttrace_record_does_not_block_valid_comparators(self):
         import pipeline
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             row = {"id": "a", "text": "test", "source_sha256": "test-digest"}
             (root / "sources.json").write_text(json.dumps([row]))
-            for method in ("baseline", "graphrag", "fourstage"):
+            for method in ("baseline", "graphrag", "facttrace"):
                 directory = root / method / "a"
                 directory.mkdir(parents=True)
-                complete = method != "fourstage"
+                complete = method != "facttrace"
                 extraction = {"source_sha256": "test-digest", "complete": complete,
                               "result": {"response": "text", "attempts": [], "relations_response": "text"}}
                 (directory / "extract.json").write_text(json.dumps(extraction))
@@ -152,7 +152,7 @@ class FourStageTests(unittest.TestCase):
             self.assertEqual(report["comparisons"]["graphrag_full_graph"]["ids"], ["a"])
 
     def test_ignore_positive_predicate_hints_from_negative_spans(self):
-        check = backend("fourstage").polarity_ok
+        check = backend("facttrace").polarity_ok
         self.assertFalse(check({"relation": "can_afford", "trigger": "cannot afford"}, "I cannot afford it."))
         hint = {"relation": "need", "trigger": "need"}
         self.assertFalse(check(hint, "I don’t really need help."))
@@ -162,7 +162,7 @@ class FourStageTests(unittest.TestCase):
 
     def test_source_only_inventories_and_revisable_triples(self):
         from unittest.mock import patch
-        impl = backend("fourstage")
+        impl = backend("facttrace")
         source = "Nora works at Luma in New York."
         edge = {"relation": "works_at", "trigger": "works at"}
         draft = ["Nora", "works_at", "Luma"]
@@ -184,7 +184,7 @@ class FourStageTests(unittest.TestCase):
 
     def test_incomplete_revision_keeps_draft_and_excludes_partial_revision(self):
         from unittest.mock import patch
-        impl = backend("fourstage")
+        impl = backend("facttrace")
         draft = {"triples": [["Nora", "owns", "Luma"]]}
         answers = [{"entities": []}, {"relations": []}, draft]
         replies = answers + [draft] + answers + [RuntimeError("length")]
@@ -196,7 +196,7 @@ class FourStageTests(unittest.TestCase):
 
     def test_merge_preserves_both_stage_results(self):
         from unittest.mock import patch
-        impl = backend("fourstage")
+        impl = backend("facttrace")
         raw = ("Nora", "owns", "Luma")
         fixed = ("Nora", "works_at", "Luma")
         with patch.object(impl, "OpenAI"), patch.object(impl, "extract_chunk", side_effect=[

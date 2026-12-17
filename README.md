@@ -1,6 +1,6 @@
 # FCP2
 
-Compare the 4B-to-9B baseline, Microsoft GraphRAG and four-stage Qwen3.5-9B extraction with RAGAS.
+Compare the 4B-to-9B baseline, Microsoft GraphRAG and FactTrace (Qwen3.5-9B) with RAGAS.
 
 ## Installation
 
@@ -22,10 +22,10 @@ Start Qwen3.5-9B on port 8002 and DeepSeek-V4-Pro on 8003. The baseline also use
 ```bash
 python baseline/inference.py --data-dir DATA --output-dir OUTPUT
 python graphrag/inference.py --data-dir DATA --output-dir OUTPUT
-python fourstage/inference.py --data-dir DATA --output-dir OUTPUT
+python facttrace/inference.py --data-dir DATA --output-dir OUTPUT
 python pipeline.py compare --data-dir DATA --output-dir OUTPUT --comparison-dir COMPARISON
 ```
 
-Four-stage extraction lists entities and predicates independently, builds triples, then revises them. GraphRAG and four-stage extraction allow 16K output tokens per call.
+FactTrace lists entities and predicates independently, builds triples, then revises them. GraphRAG and FactTrace allow 16K output tokens per call.
 
-`COMPARISON/summary.json` reports paired scores. With four-stage results, `four_way` compares the baseline, GraphRAG relations plus entity descriptions, draft triples and revised triples on shared successful documents.
+`COMPARISON/summary.json` reports paired scores. With FactTrace results, `four_way` compares the baseline, GraphRAG relations plus entity descriptions, draft triples and revised triples on shared successful documents.
