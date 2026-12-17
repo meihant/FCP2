@@ -1,6 +1,6 @@
 # FCP2
 
-Compare extraction precision and recall between the 4B-to-9B baseline and Microsoft GraphRAG.
+Compare the 4B-to-9B baseline, Microsoft GraphRAG and four-stage Qwen3.5-9B extraction with RAGAS.
 
 ## Installation
 
@@ -16,13 +16,16 @@ pip install graphrag==2.7.0 ragas==0.3.9 langchain-openai==0.3.35 langchain-core
 
 ## Run
 
-Start the model APIs first: Qwen3.5-4B, Qwen3.5-9B and DeepSeek-V4-Pro use localhost ports 8001, 8002 and 8003 by default.
+Start Qwen3.5-9B on port 8002 and DeepSeek-V4-Pro on 8003. The baseline also uses Qwen3.5-4B on 8001.
 `DATA` contains `sources.json`, `chunks.json` and their SHA256 hashes in `manifest.json`.
 
 ```bash
 python baseline/inference.py --data-dir DATA --output-dir OUTPUT
 python graphrag/inference.py --data-dir DATA --output-dir OUTPUT
+python fourstage/inference.py --data-dir DATA --output-dir OUTPUT
 python pipeline.py compare --data-dir DATA --output-dir OUTPUT --comparison-dir COMPARISON
 ```
 
-GraphRAG allows up to 16K output tokens per call. Only jointly successful samples are compared. Results: `COMPARISON/summary.json`. See `--help` for options.
+Four-stage extraction lists entities and predicates independently, builds triples, then revises them. GraphRAG and four-stage extraction allow 16K output tokens per call.
+
+`COMPARISON/summary.json` reports paired scores. With four-stage results, `four_way` compares the baseline, GraphRAG relations plus entity descriptions, draft triples and revised triples on shared successful documents.

@@ -122,4 +122,111 @@ class PairedTests(unittest.TestCase):
             path=root/'records/0/extract.json';v=json.loads(path.read_text());v['source_sha256']='wrong';path.write_text(json.dumps(v))
             with self.assertRaisesRegex(ValueError,'identity'):select_documents(root,rows)
 
+class FourStageTests(unittest.TestCase):
+    def test_failed_fourstage_record_does_not_block_valid_comparators(self):
+        import pipeline
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = {"id": "a", "text": "test", "source_sha256": "test-digest"}
+            (root / "sources.json").write_text(json.dumps([row]))
+            for method in ("baseline", "graphrag", "fourstage"):
+                directory = root / method / "a"
+                directory.mkdir(parents=True)
+                complete = method != "fourstage"
+                extraction = {"source_sha256": "test-digest", "complete": complete,
+                              "result": {"response": "text", "attempts": [], "relations_response": "text"}}
+                (directory / "extract.json").write_text(json.dumps(extraction))
+                scores = {"factual_precision": 1.0, "context_recall": 0.5}
+                name = "baseline" if method == "baseline" else "graphrag_full_graph"
+                judge = ({"source_sha256": "test-digest", "result": {name: {"scores": scores}}}
+                         if complete else {"complete": False, "excluded": "extraction failed or missing"})
+                (directory / "judge.json").write_text(json.dumps(judge))
+            target = root / "comparison"
+            argv = ["compare", "--data-dir", str(root), "--output-dir", str(root),
+                    "--comparison-dir", str(target)]
+            with patch("sys.argv", argv), patch.object(pipeline, "load_rows", return_value=[row]), \
+                    patch.object(pipeline, "summarize", summarize, create=True):
+                pipeline.compare_main()
+            report = json.loads((target / "summary.json").read_text())
+            self.assertEqual(report["comparisons"]["graphrag_full_graph"]["ids"], ["a"])
+
+    def test_ignore_positive_predicate_hints_from_negative_spans(self):
+        check = backend("fourstage").polarity_ok
+        self.assertFalse(check({"relation": "can_afford", "trigger": "cannot afford"}, "I cannot afford it."))
+        hint = {"relation": "need", "trigger": "need"}
+        self.assertFalse(check(hint, "I don’t really need help."))
+        self.assertTrue(check(hint, "I don’t need help. Others need help."))
+        self.assertTrue(check({"relation": "does_not_own", "trigger": "does not own"},
+                              "She does not own a car."))
+
+    def test_source_only_inventories_and_revisable_triples(self):
+        from unittest.mock import patch
+        impl = backend("fourstage")
+        source = "Nora works at Luma in New York."
+        edge = {"relation": "works_at", "trigger": "works at"}
+        draft = ["Nora", "works_at", "Luma"]
+        corrected = ["Luma", "located_in", "New York"]
+        responses = [
+            {"entities": ["Nora", "New York", "Fictional", "Nora"]},
+            {"relations": [edge, {"relation": "owns", "trigger": "owns"}]},
+            {"triples": [draft, draft, ["Nora", "owns", "Luma"]]},
+            {"triples": [draft, corrected]},
+        ]
+        with patch.object(impl, "generate", side_effect=responses) as request:
+            result = impl.extract_chunk(None, "9B", source)
+        calls = request.call_args_list
+        self.assertEqual([c.args[2] for c in calls], ["entity", "predicate", "triple", "reflection"])
+        self.assertTrue(all(c.args[3] == source and not c.kwargs for c in calls[:2]))
+        self.assertEqual(calls[2].kwargs, {"ENTITIES": ["Nora", "New York"], "RELATIONS": [edge]})
+        self.assertEqual(calls[3].kwargs, {"TRIPLES": result["stage3"]})
+        self.assertEqual(result["stage4"], [tuple(draft), tuple(corrected)])
+
+    def test_incomplete_revision_keeps_draft_and_excludes_partial_revision(self):
+        from unittest.mock import patch
+        impl = backend("fourstage")
+        draft = {"triples": [["Nora", "owns", "Luma"]]}
+        answers = [{"entities": []}, {"relations": []}, draft]
+        replies = answers + [draft] + answers + [RuntimeError("length")]
+        with patch.object(impl, "OpenAI"), patch.object(impl, "generate", side_effect=replies):
+            result = impl.extract({"base_url": "offline", "api_key": "test", "model": "9B"}, ["a", "b"])
+        self.assertEqual(result["stage3"]["response"], "Nora owns Luma.")
+        self.assertIn("length", result["attempts"][1]["reflection_error"])
+        self.assertNotIn("response", result["stage4"])
+
+    def test_merge_preserves_both_stage_results(self):
+        from unittest.mock import patch
+        impl = backend("fourstage")
+        raw = ("Nora", "owns", "Luma")
+        fixed = ("Nora", "works_at", "Luma")
+        with patch.object(impl, "OpenAI"), patch.object(impl, "extract_chunk", side_effect=[
+                {"stage3": [raw], "stage4": [fixed]}, {"stage3": [raw], "stage4": [fixed]}]):
+            result = impl.extract({"base_url": "offline", "api_key": "test", "model": "9B"},
+                                  ["first chunk", "second chunk"])
+        self.assertEqual(result["stage3"]["response"], "Nora owns Luma.")
+        self.assertEqual(result["stage4"]["response"], "Nora works at Luma.")
+
+    def test_missing_or_failed_metric_excludes_same_id_for_every_method(self):
+        from evaluation import four_way
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            selected = [{"id": name} for name in ("joint", "failed", "absent")]
+            for row in selected:
+                directory = root / "records" / row["id"]
+                directory.mkdir(parents=True)
+                for method in ("fcp2_original", "graphrag_full_graph", "stage3", "stage4"):
+                    if method == "stage4" and row["id"] == "absent":
+                        continue
+                    scores = {"factual_precision": 0.94 if row["id"] == "joint" else 0.1,
+                              "context_recall": 0.71}
+                    if method == "stage3" and row["id"] == "failed":
+                        scores.pop("context_recall")
+                    (directory / (method + ".json")).write_text(json.dumps({"scores": scores}))
+            result = four_way(root, selected)
+            self.assertEqual(result["ids"], ["joint"])
+            self.assertEqual(len(result["metrics"]), 4)
+            for values in result["metrics"].values():
+                self.assertEqual(values, {"factual_precision": 0.94, "context_recall": 0.71})
+
+
 if __name__=='__main__':unittest.main()

@@ -11,7 +11,7 @@ import re
 ROOT = Path(__file__).resolve().parent
 
 from functools import lru_cache
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def backend(method):
     import importlib.util
     spec = importlib.util.spec_from_file_location('fcp2_'+method, ROOT/method/'inference.py')
@@ -81,8 +81,8 @@ async def run(args, method):
         if list(output.glob('*/'+target_stage+'.json')):
             raise ValueError('Use a fresh output directory for extraction')
     stages = (['entity', 'extract', 'judge'] if method == 'baseline' else ['extract', 'judge']) if args.stage == 'all' else [args.stage]
-    if method == 'graphrag' and 'entity' in stages:
-        raise ValueError('GraphRAG does not use the baseline entity stage')
+    if method != 'baseline' and 'entity' in stages:
+        raise ValueError('Only the baseline uses a separate entity command')
     for stage in stages:
         if stage != 'judge':
             for row in rows:
@@ -90,6 +90,8 @@ async def run(args, method):
                 try:
                     if method == 'baseline':
                         value = baseline_stage(stage, row, configs, directory)
+                    elif method == 'fourstage':
+                        value = backend(method).extract(configs['extract'], row['chunks'])
                     else:
                         extract_graph = backend('graphrag').extract_graph
                         value = await extract_graph(configs['extract'], row['text'], TYPES,
@@ -111,15 +113,24 @@ async def run(args, method):
                 path = directory/'extract.json'
                 record = json.loads(path.read_text()) if path.exists() else {}
                 if not record.get('complete'):
-                    save(directory/'judge.json', {'complete': False, 'excluded': 'extraction failed or missing'})
+                    save(directory/'judge.json', {'complete': False, 'source_sha256': row['source_sha256'],
+                                                  'excluded': 'extraction failed or missing'})
                     return
                 if record['source_sha256'] != row['source_sha256']:
                     raise ValueError('Source mismatch')
                 data = record['result']
-                variants = {'baseline': data['response']} if method == 'baseline' else {
-                    'graphrag_relations': data['relations_response'], 'graphrag_full_graph': data['graph_response']}
+                if method == 'fourstage':
+                    variants = {name: data[name].get('response') for name in ('stage3', 'stage4')}
+                elif method == 'baseline':
+                    variants = {'baseline': data['response']}
+                else:
+                    variants = {'graphrag_relations': data['relations_response'],
+                                'graphrag_full_graph': data['graph_response']}
                 results = {}
                 for name, content in variants.items():
+                    if method == 'fourstage' and content is None:
+                        results[name] = {'scores': {}, 'errors': {'extraction': data[name]['error']}}
+                        continue
                     async with semaphore:
                         results[name] = await evaluate({**configs['judge'], 'http_async_client': client},
                                                        row['text'], content, manage_json_patch=False)
@@ -169,9 +180,18 @@ def compare_main():
             continue
         save(directory/'extract.json', {'complete': True, 'source_sha256': row['source_sha256'],
              'result': {'baseline': extracted['baseline']['result'], 'graph': extracted['graphrag']['result']}})
-        for method in ['baseline', 'graphrag']:
+        for method in ['baseline', 'graphrag', 'fourstage']:
             path = args.output_dir/method/row['id']/'judge.json'
             if not path.exists(): continue
+            if method == 'fourstage':
+                extraction = path.with_name('extract.json')
+                if not extraction.exists():
+                    continue
+                record = json.loads(extraction.read_text())
+                if not record.get('complete'):
+                    continue
+                if record.get('source_sha256') != row['source_sha256']:
+                    raise ValueError('Extraction source identity mismatch')
             value = json.loads(path.read_text())
             if value.get('source_sha256') != row['source_sha256']:
                 raise ValueError('Judge source identity mismatch')

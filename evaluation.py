@@ -124,6 +124,23 @@ def valid(value):
         for k in METRICS)
 
 
+def four_way(root, selected):
+    """Use exactly the same documents for both metrics and all four methods."""
+    methods = ('fcp2_original', 'graphrag_full_graph', 'stage3', 'stage4')
+    scores = {method: {} for method in methods}
+    for row in selected:
+        for method in methods:
+            path = root / 'records' / row['id'] / (method + '.json')
+            if path.exists():
+                value = json.loads(path.read_text())
+                if valid(value):
+                    scores[method][row['id']] = value['scores']
+    ids = sorted(set.intersection(*(set(rows) for rows in scores.values())))
+    metrics = {method: {key: statistics.mean(rows[i][key] for i in ids) if ids else None
+                        for key in METRICS} for method, rows in scores.items()}
+    return {'common_documents': len(ids), 'ids': ids, 'metrics': metrics}
+
+
 def summarize(root):
     root = Path(root)
     rows = json.loads((root / 'sources.json').read_text())
@@ -151,5 +168,7 @@ def summarize(root):
                                       'delta_pp': 100*statistics.mean(diffs) if ids else None,
                                       'bootstrap_95ci_pp': [100*draws[249],100*draws[9749]] if ids else None}
         result['comparisons'][method] = pair
+    if any((root/'records'/row['id']/'stage3.json').exists() for row in selected):
+        result['four_way'] = four_way(root, selected)
     (root/'summary.json').write_text(json.dumps(result,indent=2)+'\n')
     return result
